@@ -61,6 +61,11 @@
         <div class="market-overview-label anchor-opening" title="情绪锚定开盘判断">锚定开盘</div>
         <div class="market-overview-label anchor-closing" title="情绪锚定尾盘核对结果">锚定尾盘</div>
         <div class="height-axis-spacer"></div>
+        <div v-for="(row, index) in dateNoteRows" :key="row.id" class="date-note-label">
+          <span>备注{{ dateNoteRows.length > 1 ? index + 1 : '' }}</span>
+          <button v-if="!readOnly" class="height-btn" @click="addDateNoteRow" title="增加备注行" aria-label="增加备注行">+</button>
+          <button v-if="!readOnly" class="height-btn date-note-delete" @click="removeDateNoteRow(row.id)" :title="`删除备注${index + 1}整行（所有日期）`" :aria-label="`删除备注${index + 1}`">−</button>
+        </div>
         <div v-for="h in heightRange" :key="h" class="height-label" :class="{ 'row-highlight': hoveredHeight === h }">{{ h }}板</div>
         <div class="height-adjust">
           <button class="height-btn" @click="addHeightLevel" title="增加板高">+</button>
@@ -164,6 +169,22 @@
                   </th>
                 </tr>
               </thead>
+              <tbody class="date-notes-body">
+                <tr v-for="(row, index) in dateNoteRows" :key="row.id">
+                  <td v-for="e in displayEmotions" :key="e.date" class="date-note-cell">
+                    <textarea
+                      :value="row.notes[e.date] || ''"
+                      :readonly="readOnly"
+                      :placeholder="readOnly ? '' : '填写备注'"
+                      :aria-label="`${e.date} 备注${index + 1}`"
+                      :title="row.notes[e.date] || ''"
+                      @input="updateDateNote(row, e.date, ($event.target as HTMLTextAreaElement).value)"
+                      @mousedown.stop
+                      @click.stop
+                    ></textarea>
+                  </td>
+                </tr>
+              </tbody>
               <tbody>
                 <tr
                   v-for="h in heightRange"
@@ -815,6 +836,57 @@ const props = defineProps<{
   chartId?: string
   readOnly?: boolean
 }>()
+
+// 每张天梯图独立保存备注行；日期作为键，切换显示范围不会丢失内容。
+type DateNoteRow = { id: string; notes: Record<string, string> }
+const dateNotesStorageKey = computed(() => `stairChartDateNotes_${props.chartId || 'default'}`)
+const dateNoteRows = ref<DateNoteRow[]>([])
+
+function createDateNoteRow(): DateNoteRow {
+  return { id: `note-${Date.now()}-${Math.random().toString(36).slice(2)}`, notes: {} }
+}
+
+function loadDateNotes() {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(dateNotesStorageKey.value) || 'null')
+    dateNoteRows.value = Array.isArray(saved) ? saved.filter((row): row is DateNoteRow =>
+      !!row && typeof row.id === 'string' && !!row.notes && typeof row.notes === 'object'
+      && !Array.isArray(row.notes) && Object.values(row.notes).every(note => typeof note === 'string')
+    ) : []
+  } catch {
+    dateNoteRows.value = []
+  }
+  if (!dateNoteRows.value.length) dateNoteRows.value = [createDateNoteRow()]
+}
+
+function persistDateNotes() {
+  localStorage.setItem(dateNotesStorageKey.value, JSON.stringify(dateNoteRows.value))
+}
+
+function addDateNoteRow() {
+  if (props.readOnly) return
+  dateNoteRows.value.push(createDateNoteRow())
+  persistDateNotes()
+}
+
+function removeDateNoteRow(id: string) {
+  if (props.readOnly) return
+  const row = dateNoteRows.value.find(item => item.id === id)
+  if (!row) return
+  if (Object.values(row.notes).some(note => note.trim())
+    && !window.confirm('确定删除这行备注吗？该行所有日期的备注都会删除。')) return
+  dateNoteRows.value = dateNoteRows.value.filter(item => item.id !== id)
+  if (!dateNoteRows.value.length) dateNoteRows.value = [createDateNoteRow()]
+  persistDateNotes()
+}
+
+function updateDateNote(row: DateNoteRow, date: string, value: string) {
+  if (props.readOnly) return
+  row.notes[date] = value
+  persistDateNotes()
+}
+
+watch(dateNotesStorageKey, loadDateNotes, { immediate: true })
 
 // 自定义标题（支持持久化，每个chartId独立存储）
 const storageKey = computed(() => `stairChartTitle_${props.chartId || props.title || 'default'}`)
@@ -2548,6 +2620,56 @@ function deleteEdit() {
   width: 100%;
   height: 74px; /* 概况表间距(4px) + 高度输入行(32px) + 日期表头(38px) */
   flex-shrink: 0;
+}
+
+.date-note-label {
+  width: 100%;
+  height: 52px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.date-note-delete:hover {
+  border-color: var(--color-red);
+  color: var(--color-red);
+}
+
+.stair-table .date-note-cell {
+  height: 52px;
+  padding: 0;
+  background: var(--bg-secondary);
+}
+
+.date-note-cell textarea {
+  display: block;
+  width: 100%;
+  height: 51px;
+  min-height: 0;
+  max-height: 51px;
+  box-sizing: border-box;
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  padding: 5px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  line-height: 20px;
+}
+
+.date-note-cell textarea:focus {
+  outline: 1px solid var(--color-blue);
+  outline-offset: -1px;
+}
+
+.date-note-cell textarea::placeholder {
+  color: var(--text-secondary);
+  opacity: 0.45;
 }
 
 .height-label {

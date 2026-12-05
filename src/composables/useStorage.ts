@@ -426,7 +426,7 @@ export function saveData(data: AppStorage): boolean {
 }
 
 // 独立 localStorage key 的前缀和精确 key（用于导出/导入/清理）
-const EXTRA_KEY_PREFIXES = ['stairChartTags_', 'stairChartHeightCalc_', 'stairChartTitle_', 'stairChartCluster_']
+const EXTRA_KEY_PREFIXES = ['stairChartTags_', 'stairChartHeightCalc_', 'stairChartTitle_', 'stairChartCluster_', 'stairChartDateNotes_']
 const EXTRA_EXACT_KEYS = ['feeSettings', 'dashboardModuleOrder', 'emotionClusterLegacyMigrated']
 
 // 收集所有独立 localStorage 项
