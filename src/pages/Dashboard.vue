@@ -154,7 +154,7 @@
                             top: `${chartPointTooltips[chart.key].y}px`
                           }"
                         >
-                          <span>{{ chartPointTooltips[chart.key].date }}</span>
+                          <span>{{ formatDateWithWeekday(chartPointTooltips[chart.key].date) }}</span>
                           <strong>{{ chartPointTooltips[chart.key].value }}</strong>
                           <div
                             v-for="average in chartPointTooltips[chart.key].averages"
@@ -202,6 +202,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useThemeStore } from '@/stores/theme'
+import { formatDateWithWeekday } from '@/composables/useDate'
 import { useStockStore } from '@/stores/stock'
 import { useEmotionStore } from '@/stores/emotion'
 import { useReviewStore } from '@/stores/review'
@@ -734,7 +735,7 @@ function createChart(canvas: HTMLCanvasElement, config: LineChartDefinition) {
   const height = 140
   const emotions = getEmotionsForChart(config.key)
   const data = getChartData(config.key)
-  const labels = emotions.map(e => e.date.slice(5))
+  const labels = emotions.map(e => formatDateWithWeekday(e.date, true))
 
   // 空间板高度特殊处理
   if (config.key === 'height') {

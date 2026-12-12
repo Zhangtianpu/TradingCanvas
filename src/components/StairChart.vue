@@ -157,7 +157,7 @@
                   @click="!readOnly && handleDateClick(e)"
                   :title="readOnly ? '' : '点击设置日期节点标签'"
                 >
-                    {{ e.date.slice(5) }}
+                    {{ formatDateWithWeekday(e.date, true) }}
                     <span class="date-badges">
                       <span
                         v-for="def in getActiveDateTagDefs(e)"
@@ -345,7 +345,7 @@
                 :key="`cluster-date-${e.id}`"
                 class="cluster-date-cell"
                 :style="{ width: cellWidth + 'px' }"
-              >{{ e.date.slice(5) }}</div>
+              >{{ formatDateWithWeekday(e.date, true) }}</div>
             </div>
             <div v-for="target in clusterTargets" :key="target.id" class="cluster-target-row">
               <button
@@ -408,7 +408,7 @@
                 :disabled="!themeCompareMode"
                 @click="toggleThemeCompareDate(e.date)"
               >
-                {{ e.date.slice(5) }}
+                {{ formatDateWithWeekday(e.date, true) }}
               </button>
             </div>
             <div class="theme-ladder-card-row">
@@ -442,7 +442,7 @@
         </div>
         <section v-for="date in selectedThemeCompareDates" v-else :key="`compare-${date}`" class="theme-compare-day">
           <div class="theme-compare-day-header">
-            <strong>{{ date }}</strong>
+            <strong>{{ formatDateWithWeekday(date) }}</strong>
             <span>{{ getThemeContentBlocks(getThemeDailyContent(date)).length }} 个题材</span>
             <span>涨停合计 {{ getThemeDailyLimitUpTotal(date) || '—' }}</span>
             <button type="button" title="移出对比" @click="toggleThemeCompareDate(date)">×</button>
@@ -566,7 +566,7 @@
                 :title="readOnly ? '' : '点击标注龙头断板或中位出清'"
                 @click="!readOnly && handleDateClick(e)"
               >
-                <span class="theme-count-date-label">{{ e.date.slice(5) }}</span>
+                <span class="theme-count-date-label">{{ formatDateWithWeekday(e.date, true) }}</span>
                 <span class="theme-count-date-badges">
                   <span
                     v-for="def in getActiveDateTagDefs(e)"
@@ -828,6 +828,7 @@ import { useEmotionAnchorStore } from '@/stores/emotionAnchor'
 import { useThemeLadderStore } from '@/stores/themeLadder'
 import { buildContinuousBoardPromotionRates } from '@/composables/useEmotionMetrics'
 import MarketCycleLadder from '@/components/MarketCycleLadder.vue'
+import { formatDateWithWeekday } from '@/composables/useDate'
 
 const props = defineProps<{
   emotions: EmotionDaily[]

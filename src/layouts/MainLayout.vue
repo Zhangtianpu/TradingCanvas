@@ -44,10 +44,10 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import AppToast from '@/components/AppToast.vue'
-import { today } from '@/composables/useDate'
+import { today, formatDateWithWeekday } from '@/composables/useDate'
 
 const sidebarOpen = ref(false)
-const currentDate = computed(() => today())
+const currentDate = computed(() => formatDateWithWeekday(today()))
 </script>
 
 <style scoped>

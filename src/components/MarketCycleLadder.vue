@@ -53,7 +53,7 @@
               :key="`cycle-date-${emotion.id}`"
               class="cycle-date-cell"
               :style="cellStyle"
-            >{{ emotion.date.slice(5) }}</div>
+            >{{ formatDateWithWeekday(emotion.date, true) }}</div>
           </div>
 
           <div class="risk-row">
@@ -272,6 +272,7 @@ import type { EmotionDaily, MarketCycleDailyTrend, MarketCycleRecord, MarketCycl
 import { buildCycleDiagnosis, marketCycleStageLabel } from '@/composables/useCycleDiagnosis'
 import { useMarketCycleStore } from '@/stores/marketCycle'
 import { useToast } from '@/composables/useToast'
+import { formatDateWithWeekday } from '@/composables/useDate'
 
 const props = defineProps<{
   emotions: EmotionDaily[]
