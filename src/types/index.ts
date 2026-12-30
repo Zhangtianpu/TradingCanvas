@@ -111,6 +111,7 @@ export interface EmotionAnchorDaily {
   closingNote: string
   inheritedFromDate?: string
   inheritanceResolvedAt?: string
+  hasManualEdits?: boolean
   finalizedAt?: string
   createdAt: string
   updatedAt: string

@@ -40,9 +40,11 @@
       ≥{{ store.settings.strongRepairMin }} 强修复，≥{{ store.settings.weakRepairMin }} 弱修复，≥{{ store.settings.weakDivergeMin }} 弱分歧，其余为强分歧。
     </div>
 
-    <div v-if="currentRecord?.inheritedFromDate" class="inherit-tip">
-      <span>已继承</span>
-      标的信息来自 {{ currentRecord.inheritedFromDate }}，开盘判断、收盘实际及备注均已清空，请根据今日盘面重新填写。
+    <div v-if="currentRecord?.inheritedFromDate || (previousRecord && !currentRecord?.finalizedAt)" class="inherit-tip">
+      <template v-if="currentRecord?.inheritedFromDate">
+        <span>继承来源</span>{{ currentRecord.inheritedFromDate }} · 继承时只复制标的信息
+      </template>
+      <button v-if="previousRecord && !currentRecord?.finalizedAt" type="button" @click="reInherit">从 {{ previousRecord.date }} 重新继承</button>
     </div>
 
     <form v-if="!currentRecord?.finalizedAt" class="add-form" @submit.prevent="addAnchor">
@@ -219,6 +221,7 @@ const levelOptions: Array<{ value: EmotionAnchorLevel; label: string; short: str
 ]
 
 const currentRecord = computed(() => store.records.find(record => record.date === activeDate.value))
+const previousRecord = computed(() => store.previousRecordFor(activeDate.value))
 const dayStats = computed(() => store.stats(currentRecord.value))
 
 watch(activeDate, date => {
@@ -228,6 +231,13 @@ watch(activeDate, date => {
 watch(currentRecord, record => {
   closingNote.value = record?.closingNote || ''
 }, { immediate: true })
+
+function reInherit() {
+  if (!previousRecord.value || !confirm(`从 ${previousRecord.value.date} 重新继承？这会替换当天名单，并清空当天的判断、结果和备注。`)) return
+  store.reInherit(activeDate.value)
+  closingNote.value = ''
+  closeEditor()
+}
 
 function addAnchor() {
   if (!form.name) return
@@ -327,6 +337,7 @@ function emotionClass(label: string) {
 .rule-tip span { margin-right: 7px; color: var(--color-blue); font-weight: 600; }
 .inherit-tip { margin-top: 10px; padding: 9px 11px; color: var(--text-secondary); background: rgba(188,140,255,.07); border: 1px solid rgba(188,140,255,.2); border-radius: 6px; font-size: 11px; line-height: 1.5; }
 .inherit-tip span { margin-right: 7px; color: var(--color-purple); font-weight: 600; }
+.inherit-tip button { margin-left: 8px; padding: 3px 7px; border: 1px solid var(--border-color); border-radius: 4px; background: var(--bg-secondary); color: var(--color-blue); cursor: pointer; }
 .add-form { display: grid; grid-template-columns: minmax(300px, 1fr) auto auto; align-items: end; gap: 10px; margin-top: 14px; padding: 12px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; }
 .stock-fields { display: grid; grid-template-columns: 1fr .7fr .9fr 1.5fr; gap: 7px; }
 .stock-fields input { width: 100%; padding: 7px 9px; }

@@ -35,56 +35,66 @@ export const useEmotionAnchorStore = defineStore('emotionAnchor', () => {
     persist()
   }
 
-  function ensureRecord(date = localDateString()) {
-    let record = records.value.find(item => item.date === date)
+  function previousRecordFor(date: string) {
+    return sortedRecords.value.find(record => record.date < date && record.items.length > 0)
+  }
+
+  function applyInheritance(record: EmotionAnchorDaily, source?: EmotionAnchorDaily) {
     const now = new Date().toISOString()
-    if (!record) {
-      const previousRecord = [...records.value]
-        .filter(item => item.date < date && item.items.length > 0)
-        .sort((a, b) => b.date.localeCompare(a.date))[0]
-      record = {
-        id: generateId(),
-        date,
-        items: previousRecord?.items.map(item => ({
-          id: generateId(),
-          name: item.name,
-          code: item.code,
-          theme: item.theme,
-          openingLevel: undefined,
-          closingLevel: undefined,
-          note: '',
-          createdAt: now,
-          updatedAt: now
-        })) || [],
-        closingNote: '',
-        inheritedFromDate: previousRecord?.date,
-        inheritanceResolvedAt: now,
-        createdAt: now,
-        updatedAt: now
+    record.items = source?.items.map(({ name, code, theme }) => ({
+      id: generateId(),
+      name,
+      code,
+      theme,
+      note: '',
+      createdAt: now,
+      updatedAt: now
+    })) || []
+    record.inheritedFromDate = source?.date
+    record.inheritanceResolvedAt = now
+    record.updatedAt = now
+  }
+
+  function ensureRecord(date = localDateString()) {
+    const existing = records.value.find(item => item.date === date)
+    const source = previousRecordFor(date)
+    if (!existing) {
+      const now = new Date().toISOString()
+      const record: EmotionAnchorDaily = {
+        id: generateId(), date, items: [], closingNote: '', createdAt: now, updatedAt: now
       }
+      applyInheritance(record, source)
       records.value.push(record)
       persist()
-    } else if (!record.inheritanceResolvedAt && !record.finalizedAt && record.items.length === 0) {
-      const previousRecord = [...records.value]
-        .filter(item => item.date < date && item.items.length > 0)
-        .sort((a, b) => b.date.localeCompare(a.date))[0]
-      record.items = previousRecord?.items.map(item => ({
-        id: generateId(),
-        name: item.name,
-        code: item.code,
-        theme: item.theme,
-        openingLevel: undefined,
-        closingLevel: undefined,
-        note: '',
-        createdAt: now,
-        updatedAt: now
-      })) || []
-      record.inheritedFromDate = previousRecord?.date
-      record.inheritanceResolvedAt = now
-      record.updatedAt = now
+      return records.value[records.value.length - 1]
+    }
+
+    const untouched = !existing.finalizedAt && !existing.closingNote?.trim() && !existing.hasManualEdits
+      && (existing.inheritanceResolvedAt
+        ? existing.updatedAt === existing.inheritanceResolvedAt
+          && existing.items.every(item => !item.openingLevel && !item.closingLevel && !item.note?.trim())
+        : existing.items.length === 0 && existing.updatedAt === existing.createdAt)
+    if (!untouched) return existing
+
+    const sourceItems = source?.items || []
+    const sameList = existing.items.length === sourceItems.length && existing.items.every((item, index) =>
+      item.name === sourceItems[index].name && item.code === sourceItems[index].code && item.theme === sourceItems[index].theme
+    )
+    if (!existing.inheritanceResolvedAt || existing.inheritedFromDate !== source?.date || !sameList) {
+      applyInheritance(existing, source)
       persist()
     }
-    return record
+    return existing
+  }
+
+  function reInherit(date: string) {
+    const record = records.value.find(item => item.date === date)
+    const source = previousRecordFor(date)
+    if (!record || record.finalizedAt || !source) return
+    applyInheritance(record, source)
+    record.closingNote = ''
+    record.hasManualEdits = false
+    persist()
   }
 
   function addAnchor(date: string, payload: Pick<EmotionAnchorItem, 'name' | 'code' | 'theme' | 'openingLevel' | 'note'>) {
@@ -92,6 +102,7 @@ export const useEmotionAnchorStore = defineStore('emotionAnchor', () => {
     const now = new Date().toISOString()
     record.items.push({ ...payload, id: generateId(), createdAt: now, updatedAt: now })
     record.updatedAt = now
+    record.hasManualEdits = true
     persist()
   }
 
@@ -101,6 +112,7 @@ export const useEmotionAnchorStore = defineStore('emotionAnchor', () => {
     if (!record || !anchor) return
     Object.assign(anchor, updates, { updatedAt: new Date().toISOString() })
     record.updatedAt = anchor.updatedAt
+    record.hasManualEdits = true
     persist()
   }
 
@@ -111,6 +123,7 @@ export const useEmotionAnchorStore = defineStore('emotionAnchor', () => {
     anchor.openingLevel = openingLevel
     anchor.updatedAt = new Date().toISOString()
     record.updatedAt = anchor.updatedAt
+    record.hasManualEdits = true
     persist()
   }
 
@@ -121,6 +134,7 @@ export const useEmotionAnchorStore = defineStore('emotionAnchor', () => {
     anchor.closingLevel = closingLevel
     anchor.updatedAt = new Date().toISOString()
     record.updatedAt = anchor.updatedAt
+    record.hasManualEdits = true
     persist()
   }
 
@@ -129,6 +143,7 @@ export const useEmotionAnchorStore = defineStore('emotionAnchor', () => {
     if (!record) return
     record.items = record.items.filter(item => item.id !== id)
     record.updatedAt = new Date().toISOString()
+    record.hasManualEdits = true
     persist()
   }
 
@@ -137,6 +152,7 @@ export const useEmotionAnchorStore = defineStore('emotionAnchor', () => {
     record.closingNote = closingNote
     record.finalizedAt = new Date().toISOString()
     record.updatedAt = record.finalizedAt
+    record.hasManualEdits = true
     persist()
   }
 
@@ -145,6 +161,7 @@ export const useEmotionAnchorStore = defineStore('emotionAnchor', () => {
     if (!record) return
     record.finalizedAt = undefined
     record.updatedAt = new Date().toISOString()
+    record.hasManualEdits = true
     persist()
   }
 
@@ -200,6 +217,8 @@ export const useEmotionAnchorStore = defineStore('emotionAnchor', () => {
     sortedRecords,
     overallAccuracy,
     ensureRecord,
+    previousRecordFor,
+    reInherit,
     addAnchor,
     updateAnchor,
     updateOpeningLevel,
