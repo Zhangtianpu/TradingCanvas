@@ -50,19 +50,9 @@
           <EmotionAnchorPanel :show-history="false" :show-rule="false" />
         </template>
 
-        <!-- 市场情绪温度 -->
-        <template v-else-if="module.id === 'sentimentTemperature'">
-          <SentimentTemperaturePanel :emotions="allSortedEmotions" />
-        </template>
-
         <!-- 连板楼梯图 -->
         <template v-else-if="module.id === 'stairChart'">
           <StairChart v-if="allSortedEmotions.length > 0" :emotions="allSortedEmotions" title="连板楼梯图" chartId="stairChart1" />
-        </template>
-
-        <!-- 连板楼梯图2 -->
-        <template v-else-if="module.id === 'stairChart2'">
-          <StairChart v-if="allSortedEmotions.length > 0" :emotions="allSortedEmotions" title="连板楼梯图2" chartId="stairChart2" />
         </template>
 
         <!-- 趋势图表 -->
@@ -229,7 +219,6 @@ import CyclePanel from '@/components/CyclePanel.vue'
 import StockFlowPanel from '@/components/StockFlowPanel.vue'
 import PositionCard from '@/components/PositionCard.vue'
 import EmotionAnchorPanel from '@/components/EmotionAnchorPanel.vue'
-import SentimentTemperaturePanel from '@/components/SentimentTemperaturePanel.vue'
 
 // 注册Chart.js组件
 ChartJS.register(
@@ -261,10 +250,8 @@ interface DashboardModule {
 const defaultModules: DashboardModule[] = [
   { id: 'spaceBoard', name: '空间板' },
   { id: 'emotionAnchor', name: '情绪锚定' },
-  { id: 'sentimentTemperature', name: '市场情绪温度' },
   { id: 'positions', name: '持仓概览' },
   { id: 'stairChart', name: '连板楼梯图' },
-  { id: 'stairChart2', name: '连板楼梯图2' },
   { id: 'stockFlow', name: '个股分析' },
   { id: 'cycle', name: '交易风格与情绪周期' },
   { id: 'charts', name: '趋势图表' },

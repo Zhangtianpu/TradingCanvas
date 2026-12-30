@@ -417,7 +417,17 @@ export interface CycleSummary {
 }
 
 // 应用存储
+export type JournalKind = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'cycle'
+export interface JournalEntry {
+  id: string
+  kind: JournalKind
+  periodKey: string
+  content: string
+  updatedAt: string
+}
+
 export interface AppStorage {
+  journals: JournalEntry[]
   themes: Theme[]
   stocks: Stock[]
   emotions: EmotionDaily[]

@@ -61,6 +61,7 @@
         <div class="market-overview-label anchor-opening" title="情绪锚定开盘判断">锚定开盘</div>
         <div class="market-overview-label anchor-closing" title="情绪锚定尾盘核对结果">锚定尾盘</div>
         <div class="height-axis-spacer"></div>
+        <div v-if="chartId === 'stairChart1'" class="journal-week-label">周记</div>
         <div v-for="(row, index) in dateNoteRows" :key="row.id" class="date-note-label">
           <span>备注{{ dateNoteRows.length > 1 ? index + 1 : '' }}</span>
           <button v-if="!readOnly" class="height-btn" @click="addDateNoteRow" title="增加备注行" aria-label="增加备注行">+</button>
@@ -153,11 +154,15 @@
                     v-for="e in displayEmotions"
                     :key="e.id"
                     class="date-header"
-                  :class="{ 'has-date-tag': getActiveDateTagDefs(e).length > 0 }"
-                  @click="!readOnly && handleDateClick(e)"
-                  :title="readOnly ? '' : '点击设置日期节点标签'"
+                  :class="{ 'has-date-tag': getActiveDateTagDefs(e).length > 0, 'journal-selected-date': chartId === 'stairChart1' && selectedJournalDate === e.date }"
+                  :tabindex="chartId === 'stairChart1' ? 0 : undefined"
+                  @click="chartId === 'stairChart1' ? openJournalDate(e.date) : !readOnly && handleDateClick(e)"
+                  @keydown.enter.prevent="chartId === 'stairChart1' && openJournalDate(e.date)"
+                  @keydown.space.prevent="chartId === 'stairChart1' && openJournalDate(e.date)"
+                  :title="chartId === 'stairChart1' ? '点击在下方查看当天日记' : readOnly ? '' : '点击设置日期节点标签'"
                 >
                     {{ formatDateWithWeekday(e.date, true) }}
+                    <button v-if="chartId === 'stairChart1' && !readOnly" class="journal-date-open" :title="`设置${e.date}日期标签`" :aria-label="`设置${e.date}日期标签`" @keydown.stop @click.stop="handleDateClick(e)">✎</button>
                     <span class="date-badges">
                       <span
                         v-for="def in getActiveDateTagDefs(e)"
@@ -169,9 +174,27 @@
                   </th>
                 </tr>
               </thead>
+              <tbody v-if="chartId === 'stairChart1'" class="journal-week-body">
+                <tr>
+                  <td v-for="week in journalWeeks" :key="week.key" :colspan="week.count" class="journal-week-cell">
+                    <button
+                      class="journal-week-bar"
+                      :class="{ active: selectedJournalKind === 'week' && selectedJournalWeek === week.key }"
+                      :title="`查看周记：${week.start} 至 ${week.end}`"
+                      @click="openJournalDate(week.date, 'week')"
+                    >周记 · {{ week.start.slice(5) }} — {{ week.end.slice(5) }}</button>
+                  </td>
+                </tr>
+              </tbody>
               <tbody class="date-notes-body">
                 <tr v-for="(row, index) in dateNoteRows" :key="row.id">
-                  <td v-for="e in displayEmotions" :key="e.date" class="date-note-cell">
+                  <td
+                    v-for="e in displayEmotions"
+                    :key="e.date"
+                    class="date-note-cell"
+                    :style="getDateNoteStyle(row, e.date)"
+                    @contextmenu="openDateNoteColor($event, row, e.date)"
+                  >
                     <textarea
                       :value="row.notes[e.date] || ''"
                       :readonly="readOnly"
@@ -279,14 +302,14 @@
     </div>
     <div v-else class="empty-hint">暂无数据</div>
 
-    <!-- 周期天梯图：仅在主天梯图展示，并与上方日期范围、列宽和滚动位置保持一致。 -->
-    <MarketCycleLadder
+    <JournalPanel
       v-if="chartId === 'stairChart1' && displayEmotions.length > 0"
-      ref="cycleLadderRef"
+      ref="journalPanelRef"
       :emotions="displayEmotions"
       :all-emotions="props.emotions"
-      :cell-width="cellWidth"
-      @scroll="onCycleScroll"
+      :read-only="readOnly"
+      @date-change="selectedJournalDate = $event"
+      @kind-change="selectedJournalKind = $event"
     />
 
     <!-- 抱团标的：日期列与上方天梯图保持同步 -->
@@ -611,6 +634,31 @@
     </section>
 
     <div
+      v-if="dateNoteColorMenu"
+      class="theme-color-menu date-note-color-menu"
+      :style="{ left: dateNoteColorMenu.x + 'px', top: dateNoteColorMenu.y + 'px' }"
+      @contextmenu.prevent
+    >
+      <div class="theme-color-menu-title"><span>{{ dateNoteColorMenu.date }} · 备注背景</span></div>
+      <div class="theme-color-presets">
+        <button
+          v-for="color in stockDecorPresets"
+          :key="color"
+          type="button"
+          :class="{ active: getDateNoteColor(dateNoteColorMenu.row, dateNoteColorMenu.date) === color }"
+          :style="{ backgroundColor: color }"
+          :aria-label="`设置备注背景 ${color}`"
+          @click="setDateNoteColor(color)"
+        />
+      </div>
+      <label class="theme-color-custom">
+        <span>自定义颜色</span>
+        <input type="color" :value="getDateNoteColor(dateNoteColorMenu.row, dateNoteColorMenu.date) || '#161b22'" @change="setDateNoteColor(($event.target as HTMLInputElement).value)">
+      </label>
+      <button type="button" class="theme-color-reset" @click="setDateNoteColor('')">恢复默认背景</button>
+    </div>
+
+    <div
       v-if="themeColorMenu"
       class="theme-color-menu"
       :style="{ left: themeColorMenu.x + 'px', top: themeColorMenu.y + 'px' }"
@@ -818,7 +866,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import type { CSSProperties } from 'vue'
 import { useRouter } from 'vue-router'
-import type { EmotionClusterTarget, EmotionDaily, SpaceBoardStock, ThemeLadderTopic } from '@/types'
+import type { EmotionClusterTarget, EmotionDaily, SpaceBoardStock, ThemeLadderTopic, JournalKind } from '@/types'
 import { useEmotionStore } from '@/stores/emotion'
 import { useStockStore } from '@/stores/stock'
 import { useReviewStore } from '@/stores/review'
@@ -827,8 +875,9 @@ import { useEmotionClusterStore } from '@/stores/emotionCluster'
 import { useEmotionAnchorStore } from '@/stores/emotionAnchor'
 import { useThemeLadderStore } from '@/stores/themeLadder'
 import { buildContinuousBoardPromotionRates } from '@/composables/useEmotionMetrics'
-import MarketCycleLadder from '@/components/MarketCycleLadder.vue'
+import JournalPanel from '@/components/JournalPanel.vue'
 import { formatDateWithWeekday } from '@/composables/useDate'
+import { journalPeriod } from '@/composables/useJournalPeriod'
 
 const props = defineProps<{
   emotions: EmotionDaily[]
@@ -839,15 +888,49 @@ const props = defineProps<{
 }>()
 
 // 每张天梯图独立保存备注行；日期作为键，切换显示范围不会丢失内容。
-type DateNoteRow = { id: string; notes: Record<string, string> }
+type DateNoteRow = { id: string; notes: Record<string, string>; colors?: Record<string, string> }
 const dateNotesStorageKey = computed(() => `stairChartDateNotes_${props.chartId || 'default'}`)
 const dateNoteRows = ref<DateNoteRow[]>([])
+const dateNoteColorMenu = ref<{ row: DateNoteRow; date: string; x: number; y: number } | null>(null)
+
+function getDateNoteColor(row: DateNoteRow, date: string) {
+  const color = row.colors?.[date]
+  return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : ''
+}
+
+function getDateNoteStyle(row: DateNoteRow, date: string) {
+  const color = getDateNoteColor(row, date)
+  return color ? { backgroundColor: color, color: getContrastColor(color) } : undefined
+}
+
+function openDateNoteColor(event: MouseEvent, row: DateNoteRow, date: string) {
+  if (props.readOnly) return
+  event.preventDefault()
+  dateNoteColorMenu.value = {
+    row,
+    date,
+    x: Math.max(8, Math.min(event.clientX, window.innerWidth - 228)),
+    y: Math.max(8, Math.min(event.clientY, window.innerHeight - 220))
+  }
+}
+
+function setDateNoteColor(color: string) {
+  const menu = dateNoteColorMenu.value
+  if (!menu || props.readOnly) return
+  const colors = { ...menu.row.colors }
+  if (color) colors[menu.date] = color
+  else delete colors[menu.date]
+  menu.row.colors = colors
+  persistDateNotes()
+  dateNoteColorMenu.value = null
+}
 
 function createDateNoteRow(): DateNoteRow {
   return { id: `note-${Date.now()}-${Math.random().toString(36).slice(2)}`, notes: {} }
 }
 
 function loadDateNotes() {
+  dateNoteColorMenu.value = null
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(dateNotesStorageKey.value) || 'null')
     dateNoteRows.value = Array.isArray(saved) ? saved.filter((row): row is DateNoteRow =>
@@ -874,7 +957,7 @@ function removeDateNoteRow(id: string) {
   if (props.readOnly) return
   const row = dateNoteRows.value.find(item => item.id === id)
   if (!row) return
-  if (Object.values(row.notes).some(note => note.trim())
+  if ((Object.values(row.notes).some(note => note.trim()) || Object.keys(row.colors || {}).length > 0)
     && !window.confirm('确定删除这行备注吗？该行所有日期的备注都会删除。')) return
   dateNoteRows.value = dateNoteRows.value.filter(item => item.id !== id)
   if (!dateNoteRows.value.length) dateNoteRows.value = [createDateNoteRow()]
@@ -1899,6 +1982,7 @@ function resetThemeCardColor() {
 
 function onThemeColorDocumentPointer(event: MouseEvent) {
   const target = event.target as HTMLElement | null
+  if (!target?.closest('.date-note-color-menu')) dateNoteColorMenu.value = null
   if (!target?.closest('.theme-color-menu')) closeThemeColorMenu()
   if (!target?.closest('.stock-decor-menu')) closeStockDecorMenu()
 }
@@ -1922,7 +2006,27 @@ const scrollContainerRef = ref<HTMLElement | null>(null)
 const clusterScrollRef = ref<HTMLElement | null>(null)
 const themeScrollRef = ref<HTMLElement | null>(null)
 const themeCountScrollRef = ref<HTMLElement | null>(null)
-const cycleLadderRef = ref<InstanceType<typeof MarketCycleLadder> | null>(null)
+const journalPanelRef = ref<InstanceType<typeof JournalPanel> | null>(null)
+const selectedJournalDate = ref('')
+const selectedJournalKind = ref<JournalKind>('day')
+const selectedJournalWeek = computed(() => selectedJournalDate.value ? journalPeriod('week', selectedJournalDate.value).key : '')
+const journalWeeks = computed(() => {
+  const weeks: Array<ReturnType<typeof journalPeriod> & { date: string; count: number }> = []
+  for (const emotion of displayEmotions.value) {
+    const period = journalPeriod('week', emotion.date)
+    const last = weeks[weeks.length - 1]
+    if (last?.key === period.key) last.count++
+    else weeks.push({ ...period, date: emotion.date, count: 1 })
+  }
+  return weeks
+})
+
+function openJournalDate(date: string, kind: JournalKind = 'day') {
+  selectedJournalDate.value = date
+  selectedJournalKind.value = kind
+  journalPanelRef.value?.select(date, kind)
+  journalPanelRef.value?.$el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+}
 const scrollbarRef = ref<HTMLElement | null>(null)
 const thumbWidth = ref(100)
 const thumbLeft = ref(0)
@@ -1973,14 +2077,6 @@ function onThemeCountScroll() {
   if (themeCount) syncStairScroll(themeCount)
 }
 
-function onCycleScroll(left: number) {
-  const targets = [scrollContainerRef.value, clusterScrollRef.value, themeScrollRef.value, themeCountScrollRef.value]
-  for (const target of targets) {
-    if (target && Math.abs(target.scrollLeft - left) > 0.5) target.scrollLeft = left
-  }
-  updateScrollbar()
-}
-
 function syncStairScroll(source: HTMLElement) {
   const targets = [scrollContainerRef.value, clusterScrollRef.value, themeScrollRef.value, themeCountScrollRef.value]
   for (const target of targets) {
@@ -1988,7 +2084,6 @@ function syncStairScroll(source: HTMLElement) {
       target.scrollLeft = source.scrollLeft
     }
   }
-  cycleLadderRef.value?.setScrollLeft(source.scrollLeft)
 }
 
 function onScrollbarMouseDown(e: MouseEvent) {
@@ -2059,7 +2154,6 @@ onMounted(() => {
     if (scrollContainerRef.value && themeCountScrollRef.value) {
       themeCountScrollRef.value.scrollLeft = scrollContainerRef.value.scrollLeft
     }
-    if (scrollContainerRef.value) cycleLadderRef.value?.setScrollLeft(scrollContainerRef.value.scrollLeft)
     nextTick(updateScrollbar)
   })
   window.addEventListener('resize', updateScrollbar)
@@ -2096,7 +2190,6 @@ watch(() => displayEmotions.value, () => {
     if (scrollContainerRef.value && themeCountScrollRef.value) {
       themeCountScrollRef.value.scrollLeft = scrollContainerRef.value.scrollLeft
     }
-    if (scrollContainerRef.value) cycleLadderRef.value?.setScrollLeft(scrollContainerRef.value.scrollLeft)
     nextTick(updateScrollbar)
   })
 }, { deep: true })
@@ -2635,6 +2728,38 @@ function deleteEdit() {
   color: var(--text-secondary);
 }
 
+.journal-week-label {
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--color-blue);
+  font-size: 11px;
+}
+
+.stair-table .journal-week-cell { height: 32px; padding: 0; }
+.journal-week-bar {
+  display: block;
+  width: 100%;
+  height: 31px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 0;
+  background: rgba(88, 166, 255, .08);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.journal-week-bar:hover, .journal-week-bar.active {
+  background: rgba(88, 166, 255, .2);
+  color: var(--color-blue);
+  box-shadow: inset 0 0 0 1px var(--color-blue);
+}
+
 .date-note-delete:hover {
   border-color: var(--color-red);
   color: var(--color-red);
@@ -2644,6 +2769,7 @@ function deleteEdit() {
   height: 52px;
   padding: 0;
   background: var(--bg-secondary);
+  color: var(--text-primary);
 }
 
 .date-note-cell textarea {
@@ -2658,7 +2784,7 @@ function deleteEdit() {
   border-radius: 0;
   padding: 5px;
   background: transparent;
-  color: var(--text-primary);
+  color: inherit;
   font: inherit;
   line-height: 20px;
 }
@@ -2669,7 +2795,7 @@ function deleteEdit() {
 }
 
 .date-note-cell textarea::placeholder {
-  color: var(--text-secondary);
+  color: currentColor;
   opacity: 0.45;
 }
 
@@ -4495,6 +4621,20 @@ function deleteEdit() {
 .date-header:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+.date-header.journal-selected-date {
+  box-shadow: inset 0 0 0 2px var(--color-blue);
+  color: var(--color-blue);
+}
+
+.journal-date-open {
+  padding: 0 1px;
+  border: 0;
+  background: transparent;
+  color: var(--color-blue);
+  font-size: 11px;
+  cursor: pointer;
 }
 
 .date-header.has-date-tag {

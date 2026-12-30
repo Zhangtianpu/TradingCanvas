@@ -97,6 +97,7 @@ function getDefaultCyclePhases(): CustomCyclePhase[] {
 
 function createDefaultData(): AppStorage {
   return {
+    journals: [],
     themes: [],
     stocks: [],
     emotions: [],
@@ -338,6 +339,7 @@ export function generateTestData(): AppStorage {
 
   return {
     themes,
+    journals: [],
     stocks,
     emotions,
     reviews: [],
